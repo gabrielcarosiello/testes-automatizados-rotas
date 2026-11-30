@@ -76,3 +76,13 @@ test('lê a quantidade de bateladas formatada pelo MES', () => {
   assert.ok(Number.isNaN(lerContagemBateladas('1.00')))
   assert.ok(Number.isNaN(lerContagemBateladas('')))
 })
+
+test('seleciona os dois passos da mesma batelada em Descarregando para leitura S7', () => {
+  const { passosParaLeituraS7 } = require('../../testes/dosagem/campos-producao')
+  const passos = [
+    { passo: '9 - Pulmão RC60', batelada: '1', situacoes: ['Descarregando'] },
+    { passo: '10 - Expedição Pulmão RC60', batelada: '1', situacoes: ['Descarregando'] },
+    { passo: '13 - Líquidos Mist. RC59', batelada: '1', situacoes: ['Interrompido'] },
+  ]
+  assert.deepEqual(passosParaLeituraS7(passos), passos.slice(0, 2))
+})

@@ -70,4 +70,8 @@ function lerContagemBateladas(valor) {
   return Number(contagem.replaceAll('.', ''))
 }
 
-module.exports = { lerContagemBateladas, lerPassosDaProducao, passosAtivosDaProducao, localizarCamposProducao, opErpSemPreenchimento, producaoLiberada, localizarRotuloLiberacao }
+function passosParaLeituraS7(passos) {
+  return passos.filter(passo => passo.situacoes.some(situacao => /^(Rodando|Ocupado|Descarregando)$/i.test(situacao)))
+}
+
+module.exports = { passosParaLeituraS7, lerContagemBateladas, lerPassosDaProducao, passosAtivosDaProducao, localizarCamposProducao, opErpSemPreenchimento, producaoLiberada, localizarRotuloLiberacao }

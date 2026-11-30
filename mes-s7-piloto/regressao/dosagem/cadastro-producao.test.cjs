@@ -27,7 +27,7 @@ test('a spec registra e executa a consulta rotuloLiberacao do Cypress', () => {
     cy: { state: () => doc },
     describe: (_, configuracao, registrar) => {
       assert.equal(configuracao.viewportWidth, 1920)
-      assert.equal(configuracao.viewportHeight, 900)
+      assert.equal(configuracao.viewportHeight, 1200)
       registrar()
     },
     it() {},

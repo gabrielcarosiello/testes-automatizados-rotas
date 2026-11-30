@@ -24,10 +24,20 @@ Cenário validado manualmente em Rações RC
 - Usar o número da produção e a batelada para conferir o passo e o detalhe. Registrar origem, balança, pesos, situação e datas. Julgar tolerância pelo resultado final e pelos alarmes configurados no MES.
 
 Fases após confirmação do agendamento
-0. Agendamento. Execute cadastro-producao.cy.js para cadastrar 1.000 bateladas de 230 kg e conferir o número da produção pelo Código|Lote na grade, em 0/1000.
+0. Agendamento. Execute cadastro-producao.cy.js para cadastrar uma batelada de 230 kg e conferir o número da produção pelo Código|Lote na grade, em 0/1.
 1. Pré-validação no Teste Pr. A mesma spec abre o diagnóstico da produção recém-agendada. Aprovação exige os três insumos Ok e ausência de impedimento numerado. O diário e as capturas das duas fases ficam em resultados/Dosagem_<lote>/. Se a pré-validação passar, a mesma spec segue para a fase 2.
 2. Liberação. A spec fecha o diagnóstico, marca Liberada para Produção e abre Passo de Produção em Rações RC. A fase confirma Rodando ou Ocupado para a produção, o lote e o destino na grade, e grava o evento partida. A conclusão no silo fica para uma fase posterior.
 3. Acompanhamento da batelada. Registrar origem, balança, pesos e situação por insumo. Correlacionar passo e segmento com os equipamentos observados no Monitor S7.
 4. Encerramento. Conferir a batelada agendada e a produção no silo ME01. Registrar alarmes da bancada e manter a retomada sob operação humana.
 
 Execução prolongada: após confirmar a partida, a spec lê os passos da mesma produção e lote a cada 15 s por até 16 h. O diário grava mudanças, inclusive a ausência de passos visíveis. A execução permanece em observação durante interrupções, sem avançar bateladas ou rearmar a linha. Ao fim da janela, confira a chegada do lote em Lotes do Silo → ME01.
+
+Observação S7 da Dosagem: a spec consulta a mesma produção, batelada e passo no SQL e grava eventos equipamentos-s7. Na descarga da rota 324, a leitura usa os segmentos atribuídos à produção, os retornos do catálogo ativo e a API de diagnóstico de DBs do Monitor. A spec consulta sem remapear o Monitor nem escrever no CLP. Na dosagem de insumos, a origem e a balança são registradas quando identificadas pelo SQL. A leitura dos dosadores está disponível para os vínculos descritos abaixo. Retorno inativo em uma amostra não é falha de equipamento. A validação é amostral e pode perder sinais curtos.
+
+Encerramento automático: quando a produção não tem mais passos visíveis, a spec consulta a finalização no SQL e exige as bateladas agendadas com registro de produção no silo ME01, rota 324. Uma tela sem passos, entrega incompleta ou SQL indisponível mantém a observação até o prazo. O evento conclusao registra a situação.
+
+Leitura S7 na descarga. A observação inclui Rodando, Ocupado e Descarregando. Cada leitura mantém produção, batelada e passo separados. A ocupação vem de dbo.Passo. Linha e trajeto vêm de dbo.[Producao.Valor], disponíveis após a saída do agendamento.
+
+Referência da produção 76973: a descarga no passo 10 confirmou oito retornos S7 na rota 324. Para Rações RC, Trajeto Rações, passo 1 e balança RC49, a observação relaciona RC06 a RC42 e RC04 a RC40, conforme o SCADA, e resolve o retorno pelo SQL e pelo catálogo ativo do Monitor. O óleo e as outras etapas permanecem sem vínculo S7 configurado. A cadência de observação foi reduzida a 3 s entre ciclos quando os passos 8, 9 ou 10 estão visíveis, além do tempo da consulta. A evidência de entrega no silo continua separada das leituras S7.
+
+Sinais de pronto de Rações RC. No passo 4, a spec lê BAL02.Pronta em DB31,X35.1. No passo 8, lê MisturaSecaPronta, MisturaUmidaPronta e MisturaTotalPronta em DB50,X268.2, X268.3 e X268.4 e observa a saída de intertravamento do misturador em DB1366,X1.1. O diário distingue inativo de leitura indisponível. A confirmação do excesso de mistura depende de um sinal próprio.

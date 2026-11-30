@@ -65,7 +65,7 @@ test('modo MES explícito e seleção null para todas as pendentes', () => {
   const { dados, tarefas } = configurar({ habilitado: false, codigoRota: null })
   assert.equal(dados.pilotoS7, false)
   assert.equal(dados.rotas.length, 2)
-  assert.deepEqual(tarefas, ['registrarEvidenciaDosagem', 'iniciarEvidenciaOrdem', 'registrarEvidenciaOrdem'])
+  assert.deepEqual(tarefas, ['observarEquipamentosDosagem', 'verificarConclusaoDosagem', 'registrarEvidenciaDosagem', 'iniciarEvidenciaOrdem', 'registrarEvidenciaOrdem'])
   assert.equal(configurar(undefined, []).dados.erro, undefined)
 })
 

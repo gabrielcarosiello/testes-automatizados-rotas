@@ -1,12 +1,12 @@
 ﻿// Spec preparada com Cypress Author em 25/11/2026.
 require('../../comum/consultas-mes')
-const { localizarCamposProducao, opErpSemPreenchimento, producaoLiberada, localizarRotuloLiberacao, lerContagemBateladas, lerPassosDaProducao, passosAtivosDaProducao } = require('./campos-producao')
+const { localizarCamposProducao, opErpSemPreenchimento, producaoLiberada, localizarRotuloLiberacao, lerContagemBateladas, lerPassosDaProducao, passosAtivosDaProducao, passosParaLeituraS7 } = require('./campos-producao')
 const { lerTesteProducao } = require('./teste-producao')
 const { acessarMes } = require('../../comum/acesso-mes')
 const { localizarConfirmarProducao, confirmarProducaoHabilitado } = require('./confirmar-producao')
 
 const timeout = 30000
-const bateladas = 1000
+const bateladas = 1
 const intervaloAcompanhamentoMs = 15000
 const limiteAcompanhamentoMs = 16 * 60 * 60 * 1000
 const pesoBateladaKg = 230
@@ -128,7 +128,7 @@ function liberarLinha() {
   }))
 }
 
-describe('Produção — Rações RC', { testIsolation: true, viewportWidth: 1920, viewportHeight: 900 }, () => {
+describe('Produção — Rações RC', { testIsolation: true, viewportWidth: 1920, viewportHeight: 1200 }, () => {
   let lote
   let etapaAtual
   let producao
@@ -154,7 +154,7 @@ describe('Produção — Rações RC', { testIsolation: true, viewportWidth: 192
     })
   })
 
-  it('Agenda e acompanha 1.000 bateladas de CYPRESS RAC para ME01, sem OP', () => {
+  it('Agenda e acompanha uma batelada de CYPRESS RAC para ME01, sem OP', () => {
     lote = String(Date.now())
     etapaAtual = undefined
     producao = undefined
@@ -262,6 +262,8 @@ describe('Produção — Rações RC', { testIsolation: true, viewportWidth: 192
     cy.then(() => {
       const limite = Date.now() + limiteAcompanhamentoMs
       let anterior
+      let leiturasAnteriores = new Map()
+      let conclusaoAnterior
       function acompanhar() {
         return cy.get(painel, { timeout, log: false }).then($painel => {
           const identidade = { producao, lote, destino: 'ME01' }
@@ -278,7 +280,44 @@ describe('Produção — Rações RC', { testIsolation: true, viewportWidth: 192
           if (expirou) {
             return cy.then(() => { throw new Error('Acompanhamento encerrado após 16 horas. Confirmar conclusão do lote no silo ME01.') })
           }
-          return cy.wait(intervaloAcompanhamentoMs, { log: false }).then(acompanhar)
+          if (!passos.length) {
+            return cy.task('verificarConclusaoDosagem', { producao, bateladas, rota: 324, silo: 'ME01' },
+              { timeout: 60000, log: false }).then(conclusao => {
+              const chave = JSON.stringify(conclusao)
+              if (chave !== conclusaoAnterior) {
+                conclusaoAnterior = chave
+                cy.task('registrarEvidenciaDosagem', { lote, producao, tipo: 'conclusao', etapa: etapaAtual, conclusao }, { log: false })
+              }
+              if (conclusao.estado === 'confirmada') {
+                return cy.log('Produção ' + producao + ' concluída: ' + conclusao.entregues + '/' + bateladas + ' em ME01.')
+              }
+              return cy.wait(intervaloAcompanhamentoMs, { log: false }).then(acompanhar)
+            })
+          }
+          const leituras = new Map()
+          const ativos = passosParaLeituraS7(passos)
+          return cy.wrap(ativos, { log: false }).each(ativo => {
+            const batelada = ativo.batelada
+            const passo = Number(/^\d+/.exec(ativo.passo)[0])
+            const chave = JSON.stringify([batelada, passo])
+            return cy.task('observarEquipamentosDosagem', { producao, batelada, passo }, { timeout: 150000, log: false })
+              .then(leitura => {
+                const resumo = JSON.stringify(leitura)
+                leituras.set(chave, resumo)
+                if (leiturasAnteriores.get(chave) === resumo) return
+                const equipamentos = (leitura.equipamentos || leitura.sinais)?.map(e => (e.equipamento || e.label) + ': ' + e.situacao).join(' | ')
+                cy.log('S7 | Batelada ' + batelada + ' | ' + ativo.passo + ' | ' + leitura.situacao +
+                  (equipamentos ? ' | ' + equipamentos : ''))
+                return cy.task('registrarEvidenciaDosagem', {
+                  lote, producao, tipo: 'equipamentos-s7', etapa: etapaAtual,
+                  observacaoS7: { batelada, passo, ...leitura },
+                }, { log: false })
+              })
+          }).then(() => {
+            leiturasAnteriores = leituras
+            const pertoDaDescarga = passos.some(p => /^[89]\s*[-–]|^10\s*[-–]/.test(p.passo))
+            return cy.wait(pertoDaDescarga ? 3000 : intervaloAcompanhamentoMs, { log: false }).then(acompanhar)
+          })
         })
       }
       return acompanhar()

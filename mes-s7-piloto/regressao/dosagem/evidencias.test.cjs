@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
-const { tarefasEvidenciasDosagem } = require('../../testes/dosagem/evidencias')
+const { tarefasEvidenciasDosagem, avaliarConclusaoDosagem } = require('../../testes/dosagem/evidencias')
 
 test('grava a falha original mesmo quando a pasta do diário ainda não existe', t => {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'dosagem-evidencia-'))
@@ -16,4 +16,12 @@ test('grava a falha original mesmo quando a pasta do diário ainda não existe',
   assert.equal(evento.dados.resultado, 'failed')
   assert.equal(evento.dados.erro, dados.erro)
   assert.throws(() => registrar({ ...dados, lote: '1795637945809', resultado: 'passed' }), { code: 'ENOENT' })
+})
+
+test('confirma o encerramento somente com finalização e todas as bateladas no silo', () => {
+  const finalizadaEm = '2026-11-30T19:27:08Z'
+  assert.equal(avaliarConclusaoDosagem(null, 1).estado, 'em-acompanhamento')
+  assert.equal(avaliarConclusaoDosagem({ finalizadaEm, entregues: 0 }, 1).estado, 'entrega-pendente')
+  assert.equal(avaliarConclusaoDosagem({ finalizadaEm, entregues: 1 }, 2).estado, 'entrega-pendente')
+  assert.equal(avaliarConclusaoDosagem({ finalizadaEm, entregues: 1 }, 1).estado, 'confirmada')
 })

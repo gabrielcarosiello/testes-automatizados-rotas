@@ -163,4 +163,99 @@ async function consultarRecebimentoEnsacados({ numero, codigoProduto }) {
   })
 }
 
-module.exports = { consultarRota, consultarSilo, consultarRecebimentoNoSilo, consultarRecebimentoEnsacados }
+function consultarDosagemAtiva({ producao, batelada, passo }) {
+  const valores = [producao, batelada, passo].map(Number)
+  if (valores.some(n => !Number.isInteger(n) || n < 1 || n > 2147483647)) throw new Error('Identidade de dosagem inválida.')
+  return consultarBanco(async request => {
+    const [numero, indice, codigo] = valores
+    const { recordsets } = await request.input('Producao', sql.Int, numero)
+      .input('Batelada', sql.Int, indice).input('Passo', sql.Int, codigo).query(`
+        SELECT p.cod_rota_atual AS rota, p.cod_destino_atual AS destino, t.cod_origem_rota AS origemRota,
+          t.cod_linha_producao AS linha, t.cod_linha_producao_trajeto AS trajeto
+        FROM dbo.Passo p
+        JOIN dbo.[Producao.Valor] a ON a.num_producao = p.num_primario
+        JOIN dbo.[Linha.Producao.Trajeto] t ON t.cod_linha_producao_trajeto = a.cod_linha_producao_trajeto
+          AND t.cod_linha_producao = a.cod_linha_producao
+        WHERE p.cod_passo = @Passo AND p.num_primario = @Producao AND p.num_secundario = @Batelada;
+
+        SELECT a.num_ordem AS ordem, o.nom_origem AS origem, b.nom_balanca AS balanca,
+          sd.val_prioridade AS prioridade, sd.tip_bloqueado_descarga AS descargaBloqueada
+        FROM dbo.[Producao.Batelada.Ordem.Atual] a
+        JOIN dbo.Balanca b ON b.cod_balanca = a.cod_balanca AND b.cod_passo = @Passo
+        JOIN dbo.[Producao.Valor] ag ON ag.num_producao = a.num_producao
+        JOIN dbo.[Linha.Producao.Trajeto] t ON t.cod_linha_producao_trajeto = ag.cod_linha_producao_trajeto
+          AND t.cod_linha_producao = ag.cod_linha_producao
+        JOIN dbo.[Origem.Grupo.Origem] m ON m.cod_origem_grupo = t.cod_origem_grupo AND m.cod_origem = a.cod_origem
+        JOIN dbo.Origem o ON o.cod_origem = a.cod_origem
+        LEFT JOIN dbo.[Silo.Origem] so ON so.cod_origem = o.cod_origem
+        LEFT JOIN dbo.[Silo.Dosagem] sd ON sd.cod_silo = so.cod_silo AND sd.cod_balanca = a.cod_balanca
+        WHERE a.num_producao = @Producao AND a.num_batelada = @Batelada
+          AND a.dat_inicial_ordem IS NOT NULL AND a.dat_final_ordem IS NULL AND ISNULL(a.tip_ordem_cancelada, 0) = 0
+        ORDER BY a.num_ordem, o.nom_origem;
+
+        SELECT DISTINCT s.cod_segmento AS segmento
+        FROM dbo.Passo p
+        JOIN dbo.[Producao.Valor] a ON a.num_producao = p.num_primario
+        JOIN dbo.[Linha.Producao.Trajeto] t ON t.cod_linha_producao_trajeto = a.cod_linha_producao_trajeto
+          AND t.cod_linha_producao = a.cod_linha_producao
+        JOIN dbo.Rota r ON r.cod_rota = p.cod_rota_atual AND r.cod_destino = p.cod_destino_atual
+          AND r.cod_origem = t.cod_origem_rota
+        JOIN dbo.[Rota.Segmento.Equipamento] x ON x.cod_rota = r.cod_rota
+        JOIN dbo.[Rota.Segmento] s ON s.cod_segmento = x.cod_segmento AND s.num_producao = @Producao
+        WHERE p.cod_passo = @Passo AND p.num_primario = @Producao AND p.num_secundario = @Batelada
+        ORDER BY s.cod_segmento;
+
+        SELECT TOP (1) dat_final_ocupacao AS fim FROM dbo.[Passo.Ocupacao]
+        WHERE cod_passo = @Passo AND num_primario = @Producao AND num_secundario = @Batelada
+        ORDER BY dat_inicial_ocupacao DESC;
+      `)
+    return { passo: recordsets[0][0] || null, insumos: recordsets[1], segmentos: recordsets[2].map(linha => linha.segmento), fimOcupacao: recordsets[3][0]?.fim ?? null }
+  })
+}
+
+async function consultarConclusaoDosagem({ producao, bateladas, rota, silo }) {
+  const numeros = [producao, bateladas, rota].map(Number)
+  if (numeros.some(n => !Number.isInteger(n) || n < 1 || n > 2147483647)) throw new Error('Identidade da conclusão inválida.')
+  const [numero, total, codigo] = numeros
+  return consultarBanco(async request => {
+    const { recordset } = await request.input('Producao', sql.Int, numero).input('Bateladas', sql.Int, total)
+      .input('Rota', sql.Int, codigo).input('Silo', sql.NVarChar(128), silo).query(`
+        SELECT p.dat_final_producao AS finalizadaEm, COUNT(DISTINCT b.num_batelada) AS entregues
+        FROM dbo.[Producao.Valor] p
+        LEFT JOIN dbo.[Producao.Batelada.Valor] b ON b.num_producao = p.num_producao
+          AND b.dat_final_batelada IS NOT NULL AND b.cod_rota = @Rota
+          AND b.num_batelada BETWEEN 1 AND @Bateladas
+          AND EXISTS (
+            SELECT 1 FROM dbo.Destino d WHERE d.cod_destino = b.cod_destino AND d.nom_destino = @Silo
+          )
+          AND EXISTS (
+            SELECT 1 FROM (
+              SELECT cod_silo, tip_lote, num_primario, num_secundario FROM dbo.[Rastreabilidade.Silo.FIFO]
+              UNION ALL
+              SELECT cod_silo, tip_lote, num_primario, num_secundario FROM dbo.[Rastreabilidade.Silo.Completa]
+              UNION ALL
+              SELECT cod_silo, tip_lote, num_primario, num_secundario FROM dbo.[Rastreabilidade.Silo.Proporcional]
+            ) l JOIN dbo.Silo s ON s.cod_silo = l.cod_silo
+            WHERE l.tip_lote = 3 AND l.num_primario = b.num_producao
+              AND l.num_secundario = b.num_batelada AND s.nom_silo = @Silo
+          )
+        WHERE p.num_producao = @Producao AND p.dat_final_producao IS NOT NULL
+        GROUP BY p.dat_final_producao
+      `)
+    return recordset[0] || null
+  })
+}
+
+async function consultarDosadoresRacoes() {
+  return consultarBanco(async request => {
+    const { recordset } = await request.query(`
+      SELECT cod_equipamento, des_tag, tip_equipamento, des_string_conexao_espelho_entrada1 AS entrada1,
+        des_string_conexao_espelho_entrada2 AS entrada2
+      FROM dbo.Equipamento WHERE des_tag IN ('RC40', 'RC42')
+    `)
+    return recordset.map(({ entrada1, entrada2, ...equipamento }) => ({ ...equipamento, val_comando: 1,
+      espelhos_entrada: [entrada1?.trim() ?? '', entrada2?.trim() ?? ''] }))
+  })
+}
+
+module.exports = { consultarDosadoresRacoes, consultarConclusaoDosagem, consultarDosagemAtiva, consultarRota, consultarSilo, consultarRecebimentoNoSilo, consultarRecebimentoEnsacados }
