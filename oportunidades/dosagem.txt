@@ -1,0 +1,38 @@
+﻿CONTROLE DE MELHORIAS — DOSAGEM
+Registro de 30/11/2026 · Nexxus Validação de Processos
+
+EXECUÇÃO DE REFERÊNCIA
+
+Produção 76975, lote 1796070595096, Rações RC, CYPRESS RAC v2, uma batelada, rota 324 para ME01.
+Diário local: mes-s7-piloto/resultados/Dosagem_1796070595096/eventos.jsonl.
+Execução entre 17:29:55 e 17:34:55, horário de São Paulo. Duração aproximada de 5 min 01 s.
+O SQL confirmou 1/1 batelada entregue em ME01 e a spec terminou como passed. O evento de conclusão foi gravado aproximadamente 3,3 s depois do horário de finalização registrado no banco.
+
+EVIDÊNCIAS OBSERVADAS
+
+- Passo 1, RC49. RC42 apresentou retorno ativo. RC40 foi observado primeiro inativo e depois ativo.
+- Passo 4, RC57. BAL02.Pronta passou de inativo para ativo. Uma consulta posterior encontrou o passo desocupado.
+- Passo 8, RC59. A saída de intertravamento esteve ativa nas amostras. Os bits de pronto passaram de todos inativos para seca ativa e depois para seca, úmida e total ativas. A amostragem não distinguiu o instante em que úmida e total mudaram.
+- Passos 9 e 10, descarga. Ambos tiveram amostra com oito retornos ativos na rota 324, incluindo RC64 e RC73. O passo 9 também teve uma amostra sem segmentos vinculados antes da confirmação, e o passo 10 teve outra após a confirmação, perto do encerramento. Esses eventos isolados não comprovam falha de equipamento.
+- Passos 2 e 13. O diário ainda apontou etapa sem validação S7 configurada. Houve também esse aviso no passo 1 após as leituras dos dosadores.
+
+MELHORIAS PRIORIZADAS
+
+1. Completar a cobertura dos passos 2 e 13.
+   Na transferência da RC49, confirmar a janela de atuação da RC50 e o retorno da RC52. No óleo, confirmar a posição esperada da VD-RC83 (VD_RC83, DB1450) durante a dosagem de UT14.
+   Aprovação: registrar amostra válida vinculada à produção, batelada, passo, equipamento e sinal, dentro da janela esperada.
+
+2. Distinguir transição da descarga de perda de vínculo.
+   Nos passos 9 e 10, registrar se a consulta ocorreu antes da associação dos segmentos, após uma amostra já confirmada ou durante uma ocupação sem nenhuma leitura válida. Preservar a confirmação anterior no diário. Usar Passo.Ocupacao para comparar a janela observada com as amostras.
+   Aprovação: uma execução nominal mantém a evidência positiva até o encerramento. Uma execução sem retorno válido mantém a cobertura pendente com motivo explícito.
+
+3. Separar entrega física de cobertura S7 no resumo da execução.
+   Consolidar por passo os equipamentos e sinais efetivamente observados, os esperados e os pendentes. Classificar passagem sem insumo ativo no passo 1 como condição de amostragem quando o SQL confirmar essa situação. A entrega de 1/1 no silo segue como critério próprio.
+   Aprovação: o resumo distingue ciclo entregue, passos com retorno comprovado e passos sem evidência. Preservar o resultado bruto de cada amostra.
+
+4. Refinar a observação da mistura após medir a cadência.
+   Se a validação exigir comprovar a ordem entre mistura úmida e total, medir o intervalo efetivo entre amostras e avaliar uma janela de leitura direcionada. Confirmar o sinal próprio de excesso antes de classificá-lo.
+   Aprovação: demonstrar transições separadas quando ocorrerem, ou registrar que a resolução da amostragem impediu distingui-las. Comparar em mais de uma batelada equivalente.
+
+Escopo desta revisão
+Análise do diário existente e registro de melhorias. Uma execução confirma o cenário observado. Ela não estabelece duração típica nem comprova comportamento em todas as condições.
