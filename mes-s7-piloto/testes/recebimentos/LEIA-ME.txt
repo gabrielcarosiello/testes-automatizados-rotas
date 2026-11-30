@@ -1,0 +1,11 @@
+Recebimento no Piloto-12
+
+No runner do Cypress, use recebimento.js para Grãos e Líquidos, ou recebimento-ensacados.js para Ensacados. A partir de mes-s7-piloto, execute npm.cmd run abrir. Para exibir as specs da configuração dedicada, execute npm.cmd run abrir -- --config-file cypress.recebimento.config.js.
+
+Crie e confirme as ordens do cenário com nova-ordem.ordem.js ou nova-ordem.ensacados.js na configuração principal. A seleção usa os registros persistidos das ordens confirmadas.
+
+Grãos e Líquidos usam cenarios-prepartida.json, as rotas da aba Lista de Rotas - Recebimento e a configuração do s7.local.json. A spec confere a OR, o destino, a rota e, no modo integrado, o retorno dos equipamentos. Quando aplicável, testa nível alto no S7 e no cartão, confirma os diálogos do MES, restaura a LSH e verifica o painel livre. A confirmação de uma OR já recebida exige finalização na mesma rota e destino, peso recebido e saldo atual do produto.
+
+Ensacados abre Movimentação → Receber Ensacado por Ordem de Recebimento. A spec seleciona a modalidade e a ordem do cenário e confirma pelo SQL o movimento de estoque da OR e do produto. Se já confirmado, registra a evidência e segue. O ciclo de Ensacados usa a confirmação de estoque.
+
+As evidências são gravadas em resultados/Recebimento_* ou resultados/Recebimento_Ensacados_*. Para critérios, exceções e retomada, consulte ../../../MANUAL_OPERACAO.md a partir desta pasta.
